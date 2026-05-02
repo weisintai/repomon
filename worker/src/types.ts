@@ -49,6 +49,27 @@ export type EvidenceGroup = {
   lines: string[];
 };
 
+export type SpecialPower = {
+  name: string;
+  kind: "passive" | "signature" | "field" | "burst";
+  effect: string;
+};
+
+export type BattleMove = {
+  name: string;
+  kind: "basic" | "power";
+  cost: number;
+  power: number;
+  summary: string;
+};
+
+export type BattleProfile = {
+  hp: number;
+  mp: number;
+  basicMove: BattleMove;
+  powerMove: BattleMove;
+};
+
 export type Lore = {
   name: string;
   type: string;
@@ -98,5 +119,7 @@ export type RepoAnalysisResult = {
   stats: RepoStats;
   sprite: string;
   evidence: EvidenceGroup[];
+  powers: SpecialPower[];
+  battle: BattleProfile;
   lore: Lore;
 };

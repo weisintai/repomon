@@ -5,11 +5,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { scanRepo } from "./scanner.js";
+import { buildBattleProfile } from "./battle.js";
 import { buildEvidence, scoreRepo } from "./scoring.js";
 import { buildSprite } from "./sprite.js";
 import { runToolAnalyzers } from "./tools.js";
 import { emitLoreBootLog, generateLore } from "./lore.js";
 import { chooseArchetype } from "./archetype.js";
+import { buildSpecialPowers } from "./powers.js";
 import { readProjectProfile } from "./readme.js";
 import type { RepoAnalysisResult, RepoMetadata } from "./types.js";
 
@@ -48,6 +50,19 @@ async function main() {
       stats,
       evidence,
     });
+    const powers = buildSpecialPowers({
+      archetype,
+      lore: loreResult.lore,
+      stats,
+      metrics,
+      primaryLanguage,
+    });
+    const battle = buildBattleProfile({
+      lore: loreResult.lore,
+      archetype,
+      stats,
+      primaryLanguage,
+    });
     const result: RepoAnalysisResult = {
       metadata: {
         ...prepared.metadata,
@@ -65,6 +80,8 @@ async function main() {
       stats,
       sprite: buildSprite(prepared.metadata.name, primaryLanguage, stats, metrics, archetype),
       evidence,
+      powers,
+      battle,
       lore: loreResult.lore,
     };
 

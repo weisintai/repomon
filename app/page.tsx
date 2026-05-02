@@ -65,7 +65,6 @@ export default function Home() {
 
   const parsedInput = useMemo(() => parseGitHubRepo(repoInput), [repoInput]);
   const displayRepo = job?.repo ?? parsedInput;
-  const captureLog = getCaptureLog(status);
   const stats = result ? toStatRows(result) : [];
   const repomonNumber = result && displayRepo ? getRepomonNumber(`${displayRepo.owner}/${displayRepo.name}`) : null;
   const flowIndex = jobFlow.findIndex((step) => step === status);
@@ -236,11 +235,7 @@ export default function Home() {
             </ol>
           </div>
 
-          <div className="mt-8 terminal-output">
-            {captureLog.map((line) => (
-              <p key={line}>{">"} {line}</p>
-            ))}
-          </div>
+          {error ? <div className="mt-8 terminal-output danger">{error}</div> : null}
         </section>
 
         <section className="terminal-panel min-h-[calc(100vh-2.5rem)] p-4 sm:p-5 lg:p-6">
@@ -250,7 +245,7 @@ export default function Home() {
               <pre className="sprite mt-4" aria-label="Procedural ASCII monster sprite">
                 {result?.sprite ?? trapSprite}
               </pre>
-              <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+              <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
                 <Meta
                   label="repo"
                   value={displayRepo ? `${displayRepo.owner}/${displayRepo.name}` : "--"}
@@ -258,6 +253,7 @@ export default function Home() {
                 <Meta label="files" value={result ? result.metrics.totalFiles.toLocaleString() : "--"} />
                 <Meta label="LOC" value={result ? result.metrics.totalLines.toLocaleString() : "--"} />
                 <Meta label="primary" value={result?.metadata.primaryLanguage ?? "--"} />
+                <Meta label="class" value={result?.metadata.rarity ?? "--"} />
               </div>
             </div>
 
@@ -296,7 +292,7 @@ export default function Home() {
                   <div className="mt-5 min-h-[438px] border-t border-dashed border-[var(--line)] pt-5">
                     {activeTab === "stats" ? <StatsPanel stats={stats} /> : null}
                     {activeTab === "evidence" ? <EvidencePanel result={result} /> : null}
-                    {activeTab === "lore" ? <LorePanel lore={result.lore} /> : null}
+                    {activeTab === "lore" ? <LorePanel result={result} /> : null}
                   </div>
                 </>
               ) : (
@@ -392,24 +388,22 @@ function CapturePanel({ status, repoLabel }: { status: UiJobState; repoLabel: st
   );
 }
 
-function LorePanel({
-  lore,
-}: {
-  lore: {
-    name: string;
-    type: string;
-    nature: string;
-    ability: string;
-    move: string;
-    text: string;
-  };
-}) {
+function LorePanel({ result }: { result: RepoAnalysisResult }) {
+  const { lore, metadata } = result;
   return (
     <div className="grid gap-4">
       <Meta label="type" value={lore.type} />
+      <Meta label="habitat" value={metadata.habitat} />
       <Meta label="nature" value={lore.nature} />
+      <Meta label="weakness" value={metadata.weakness} />
       <Meta label="ability" value={lore.ability} />
       <Meta label="signature move" value={lore.move} />
+      {metadata.loreMode === "fallback" ? (
+        <div className="terminal-note">
+          <span>LORE FALLBACK</span>
+          <strong>{metadata.loreReason === "missing_key" ? "OPENAI_API_KEY not loaded" : "AI generation failed"}</strong>
+        </div>
+      ) : null}
       <div className="lore-box">
         <p>{lore.text}</p>
       </div>
@@ -435,53 +429,6 @@ function toStatRows(result: RepoAnalysisResult) {
     { label: "RITUAL", value: result.stats.ritualComplexity, hint: "ceremony" },
     { label: "FORBID", value: result.stats.forbiddenKnowledge, hint: "forbidden knowledge" },
   ];
-}
-
-function getCaptureLog(status: UiJobState) {
-  const lines: Record<UiJobState, string[]> = {
-    idle: [
-      "trap empty",
-      "paste a public repo to load bait",
-      "no dependencies will be installed",
-    ],
-    queued: [
-      "bait lowered into queue",
-      "closing blast doors",
-      "waiting for worker cage",
-    ],
-    cloning: [
-      "git cage descending",
-      "shallow clone only",
-      "do not run the specimen",
-    ],
-    scanning: [
-      "checking code tracks",
-      "sniffing TODO nests",
-      "redacting forbidden knowledge",
-    ],
-    scoring: [
-      "measuring horns and config growth",
-      "counting ritual objects",
-      "normalizing monster stats",
-    ],
-    generating_lore: [
-      "choosing containment name",
-      "writing field notes",
-      "printing card once secure",
-    ],
-    done: [
-      "repomon contained",
-      "card unlocked",
-      "share only under supervision",
-    ],
-    failed: [
-      "trap sprung empty",
-      "check repo visibility",
-      "reset cage before retry",
-    ],
-  };
-
-  return lines[status];
 }
 
 function getRepomonNumber(input: string) {

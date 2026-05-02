@@ -176,12 +176,20 @@ input {
   line-height: 1.8;
 }
 
+.terminal-output.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
 .result-layout {
   display: grid;
   gap: 24px;
 }
 
 .sprite {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: clamp(260px, 34vw, 340px);
   overflow: auto;
   border: 2px solid var(--panel-strong);
@@ -190,6 +198,7 @@ input {
   padding: 20px;
   font-size: clamp(0.78rem, 1.5vw, 1rem);
   line-height: 1.35;
+  text-align: left;
 }
 
 .result-details {
@@ -226,6 +235,26 @@ input {
   margin-top: 5px;
   overflow-wrap: anywhere;
   font-size: 0.95rem;
+}
+
+.terminal-note {
+  border: 1px dashed var(--danger);
+  background: rgba(255, 107, 79, 0.08);
+  color: var(--danger);
+  padding: 10px 12px;
+}
+
+.terminal-note span {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+.terminal-note strong {
+  display: block;
+  margin-top: 4px;
+  color: var(--foreground);
+  font-size: 0.9rem;
 }
 
 .stat-row code {

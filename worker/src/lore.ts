@@ -2,7 +2,13 @@ import { openai } from "@ai-sdk/openai";
 import { generateObject } from "ai";
 import { z } from "zod";
 import { buildFallbackLore } from "./scoring.js";
-import type { EvidenceGroup, Lore, RepoStats } from "./types.js";
+import type { EvidenceGroup, Lore, MonsterArchetype, ProjectProfile, RepoStats } from "./types.js";
+
+export type LoreResult = {
+  lore: Lore;
+  mode: "ai" | "fallback";
+  reason: string | null;
+};
 
 const styleExamples = [
   {
@@ -56,17 +62,25 @@ const loreSchema = z.object({
 export async function generateLore(input: {
   repoName: string;
   primaryLanguage: string;
-  projectSummary: string | null;
+  projectProfile: ProjectProfile | null;
+  archetype: MonsterArchetype;
   stats: RepoStats;
   evidence: EvidenceGroup[];
-}): Promise<Lore> {
-  const baseFallback = buildFallbackLore(input.repoName, input.primaryLanguage, input.stats);
+}): Promise<LoreResult> {
+  const baseFallback = buildFallbackLore(
+    input.repoName,
+    input.primaryLanguage,
+    input.stats,
+    input.archetype,
+    input.projectProfile,
+  );
   const fallback = {
     ...baseFallback,
     name: nameFromRepo(input.repoName, baseFallback.name),
   };
   if (!process.env.OPENAI_API_KEY) {
-    return fallback;
+    emitLoreMode("fallback", "missing_key");
+    return { lore: fallback, mode: "fallback", reason: "missing_key" };
   }
 
   try {
@@ -78,32 +92,54 @@ export async function generateLore(input: {
       prompt: JSON.stringify({
         repoName: input.repoName,
         primaryLanguage: input.primaryLanguage,
-        projectSummary: input.projectSummary,
+        projectProfile: input.projectProfile,
+        archetype: input.archetype,
         traits: buildLoreTraits(input.stats, input.evidence),
         examples: styleExamples,
         constraints: {
           name: `must visibly include, mutate, or pun on "${input.repoName}". Do not use a generic code smell name unless it also contains the repo-name root.`,
-          type: "two-part type like TypeScript / Ritual",
-          nature: "one trait, such as Overprepared or Skittish",
-          ability: "2-3 word ability name only; no hyphen, no clause, no explanation",
-          move: "2-3 word move name only; no hyphen, no clause, no explanation",
-          text: "two vivid field-guide sentences under 55 words; first reflect what the project actually does from projectSummary, then weave in one code-smell trait; no stat names, no numbers, no report wording; do not copy the examples",
+          type: `two-part type ending with ${input.archetype.typeTrait}`,
+          nature: `use or riff on ${input.archetype.nature}`,
+          ability: `2-3 word ability name only; should fit ${input.archetype.ability}`,
+          move: `2-3 word move name only; should fit ${input.archetype.move}`,
+          text: "two vivid field-guide sentences under 55 words; first reflect the actual project purpose/features from projectProfile, then weave in the archetype behavior and one code-smell trait; no stat names, no numbers, no report wording; do not copy the examples",
         },
       }),
       temperature: 0.8,
       abortSignal: AbortSignal.timeout(30_000),
     });
 
+    emitLoreMode("ai", null);
     return {
-      ...object,
-      name: nameFromRepo(input.repoName, object.name),
-      ability: compactLabel(object.ability, fallback.ability, 28),
-      move: compactLabel(object.move, fallback.move, 32),
-      text: cleanLoreText(object.text, fallback.text),
+      mode: "ai",
+      reason: null,
+      lore: {
+        ...object,
+        name: nameFromRepo(input.repoName, object.name),
+        ability: compactLabel(object.ability, fallback.ability, 28),
+        move: compactLabel(object.move, fallback.move, 32),
+        text: cleanLoreText(object.text, fallback.text),
+      },
     };
-  } catch {
-    return fallback;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    emitLoreMode("fallback", reason);
+    return { lore: fallback, mode: "fallback", reason };
   }
+}
+
+export function emitLoreBootLog() {
+  process.stderr.write(
+    `REPOMON_LORE ${JSON.stringify({
+      event: "boot",
+      hasOpenAIKey: Boolean(process.env.OPENAI_API_KEY),
+      model: process.env.OPENAI_MODEL ?? "gpt-5-mini",
+    })}\n`,
+  );
+}
+
+function emitLoreMode(mode: "ai" | "fallback", reason: string | null) {
+  process.stderr.write(`REPOMON_LORE ${JSON.stringify({ event: "mode", mode, reason })}\n`);
 }
 
 function compactLabel(value: string, fallback: string, maxLength: number) {

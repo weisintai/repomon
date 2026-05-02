@@ -5,6 +5,33 @@ export type RepoMetadata = {
   analyzedAt: string;
   primaryLanguage: string;
   projectSummary: string | null;
+  projectProfile: ProjectProfile | null;
+  archetype: MonsterArchetype | null;
+  rarity: "COMMON" | "UNCOMMON" | "RARE" | "LEGENDARY";
+  habitat: string;
+  weakness: string;
+  loreMode: "ai" | "fallback";
+  loreReason: string | null;
+};
+
+export type ProjectProfile = {
+  title: string | null;
+  summary: string;
+  purpose: string | null;
+  audience: string | null;
+  features: string[];
+  domains: string[];
+};
+
+export type MonsterArchetype = {
+  id: "archivist" | "router" | "toolsmith" | "guardian" | "sludge";
+  species: "blob" | "wyrm" | "beetle" | "bird";
+  typeTrait: string;
+  nature: string;
+  ability: string;
+  move: string;
+  behavior: string;
+  suffix: string;
 };
 
 export type RepoStats = {
@@ -47,6 +74,9 @@ export type ScanMetrics = {
   testFiles: number;
   readmeBytes: number;
   envLikeFiles: number;
+  topLongFiles: string[];
+  topConfigFiles: string[];
+  topEnvFiles: string[];
   keywordCounts: Record<string, number>;
   topKeywordFiles: Record<string, string[]>;
   languageCounts: Record<string, number>;

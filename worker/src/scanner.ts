@@ -125,6 +125,9 @@ export async function scanRepo(root: string): Promise<ScanMetrics> {
     testFiles: 0,
     readmeBytes: 0,
     envLikeFiles: 0,
+    topLongFiles: [],
+    topConfigFiles: [],
+    topEnvFiles: [],
     keywordCounts: Object.fromEntries(keywords.map((keyword) => [keyword, 0])),
     topKeywordFiles: Object.fromEntries(keywords.map((keyword) => [keyword, []])),
     languageCounts: {},
@@ -193,6 +196,7 @@ function collectFileSignals(
 
   if (configFilePatterns.some((pattern) => pattern.test(fileName))) {
     metrics.configFiles += 1;
+    pushReceipt(metrics.topConfigFiles, relativePath);
   }
 
   if (packageManagerFiles.has(fileName)) {
@@ -217,6 +221,7 @@ function collectFileSignals(
 
   if (/^\.env($|\.|-)|\.env\./.test(fileName) || fileName.endsWith(".env")) {
     metrics.envLikeFiles += 1;
+    pushReceipt(metrics.topEnvFiles, relativePath);
   }
 
   if (lowerName.endsWith(".json") && size > 500_000) {
@@ -236,6 +241,7 @@ function collectTextSignals(
 ) {
   if (lineCount > 500) {
     metrics.longFiles500 += 1;
+    pushReceipt(metrics.topLongFiles, `${relativePath} (${lineCount} lines)`);
   }
 
   if (lineCount > 1_000) {
@@ -308,4 +314,10 @@ function isTestFile(relativePath: string) {
     /\.(test|spec)\.[cm]?[jt]sx?$/.test(relativePath) ||
     /(^|\/)test_.*\.py$/.test(relativePath)
   );
+}
+
+function pushReceipt(target: string[], value: string) {
+  if (target.length < 8) {
+    target.push(value);
+  }
 }

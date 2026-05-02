@@ -8,8 +8,9 @@ import { scanRepo } from "./scanner.js";
 import { buildEvidence, scoreRepo } from "./scoring.js";
 import { buildSprite } from "./sprite.js";
 import { runToolAnalyzers } from "./tools.js";
-import { generateLore } from "./lore.js";
-import { readProjectSummary } from "./readme.js";
+import { emitLoreBootLog, generateLore } from "./lore.js";
+import { chooseArchetype } from "./archetype.js";
+import { readProjectProfile } from "./readme.js";
 import type { RepoAnalysisResult, RepoMetadata } from "./types.js";
 
 const execFileAsync = promisify(execFile);
@@ -17,6 +18,7 @@ const execFileAsync = promisify(execFile);
 async function main() {
   const args = process.argv.slice(2);
   const target = args[0] === "analyze" ? args[1] : args[0];
+  emitLoreBootLog();
 
   if (!target) {
     throw new Error("Usage: pnpm --filter @repomon/worker analyze <repo-path|github-url|owner/repo>");
@@ -25,33 +27,45 @@ async function main() {
   const prepared = await prepareTarget(target);
 
   try {
-    const [metrics, tools, projectSummary] = await Promise.all([
+    emitStatus("scanning");
+    const [metrics, tools, projectProfile] = await Promise.all([
       scanRepo(prepared.path),
       runToolAnalyzers(prepared.path),
-      readProjectSummary(prepared.path),
+      readProjectProfile(prepared.path),
     ]);
+    emitStatus("scoring");
     const primaryLanguage = findPrimaryLanguage(metrics.languageCounts, tools.languages);
     const stats = scoreRepo(metrics, tools);
     const evidence = buildEvidence(metrics, tools);
+    const archetype = chooseArchetype({ repoName: prepared.metadata.name, primaryLanguage, metrics, stats, projectProfile });
+    const traits = buildCardTraits(stats, metrics, archetype);
+    emitStatus("generating_lore");
+    const loreResult = await generateLore({
+      repoName: prepared.metadata.name,
+      primaryLanguage,
+      projectProfile,
+      archetype,
+      stats,
+      evidence,
+    });
     const result: RepoAnalysisResult = {
       metadata: {
         ...prepared.metadata,
         primaryLanguage,
-        projectSummary,
+        projectSummary: projectProfile?.summary ?? null,
+        projectProfile,
+        archetype,
+        ...traits,
+        loreMode: loreResult.mode,
+        loreReason: loreResult.reason,
         analyzedAt: new Date().toISOString(),
       },
       metrics,
       tools,
       stats,
-      sprite: buildSprite(prepared.metadata.name, primaryLanguage, stats, metrics),
+      sprite: buildSprite(prepared.metadata.name, primaryLanguage, stats, metrics, archetype),
       evidence,
-      lore: await generateLore({
-        repoName: prepared.metadata.name,
-        primaryLanguage,
-        projectSummary,
-        stats,
-        evidence,
-      }),
+      lore: loreResult.lore,
     };
 
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
@@ -65,7 +79,19 @@ async function main() {
 async function prepareTarget(target: string): Promise<{
   path: string;
   cleanupPath: string | null;
-  metadata: Omit<RepoMetadata, "analyzedAt" | "primaryLanguage" | "projectSummary">;
+  metadata: Omit<
+    RepoMetadata,
+    | "analyzedAt"
+    | "primaryLanguage"
+    | "projectSummary"
+    | "projectProfile"
+    | "archetype"
+    | "rarity"
+    | "habitat"
+    | "weakness"
+    | "loreMode"
+    | "loreReason"
+  >;
 }> {
   const parsed = parseGitHubTarget(target);
   if (!parsed) {
@@ -83,6 +109,7 @@ async function prepareTarget(target: string): Promise<{
 
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "repomon-clone-"));
   const clonePath = path.join(tempDir, parsed.name);
+  emitStatus("cloning");
   await execFileAsync("git", ["clone", "--depth=1", parsed.url, clonePath], {
     timeout: 90_000,
     maxBuffer: 8_000_000,
@@ -93,6 +120,33 @@ async function prepareTarget(target: string): Promise<{
     cleanupPath: tempDir,
     metadata: parsed,
   };
+}
+
+function buildCardTraits(
+  stats: ReturnType<typeof scoreRepo>,
+  metrics: Awaited<ReturnType<typeof scanRepo>>,
+  archetype: ReturnType<typeof chooseArchetype>,
+) {
+  const pressure = Math.max(stats.hp, stats.slop, stats.ritualComplexity, stats.forbiddenKnowledge);
+  const rarity = pressure > 90 ? "LEGENDARY" : pressure > 70 ? "RARE" : pressure > 45 ? "UNCOMMON" : "COMMON";
+  const habitat =
+    metrics.configFiles > metrics.testFiles
+      ? "config thicket"
+      : metrics.testFiles > 0
+        ? "test preserve"
+        : `${archetype.id} den`;
+  const weakness =
+    stats.forbiddenKnowledge > 65
+      ? "bright redaction tape"
+      : stats.ritualComplexity > 65
+        ? "one clean setup script"
+        : "small focused PRs";
+
+  return { rarity, habitat, weakness } as const;
+}
+
+function emitStatus(status: "cloning" | "scanning" | "scoring" | "generating_lore") {
+  process.stderr.write(`REPOMON_STATUS ${JSON.stringify({ status })}\n`);
 }
 
 function parseGitHubTarget(target: string) {

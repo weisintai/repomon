@@ -1,0 +1,11 @@
+.git
+.next
+node_modules
+worker/node_modules
+dist
+build
+coverage
+.turbo
+.cache
+*.log
+Dockerfile

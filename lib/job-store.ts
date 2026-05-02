@@ -6,10 +6,8 @@ import type { JobResponse, JobState, ParsedRepo, RepoAnalysisResult } from "./re
 
 type InternalJob = JobResponse & {
   createdAt: number;
-  timers: NodeJS.Timeout[];
 };
 
-const jobFlow: JobState[] = ["cloning", "scanning", "scoring", "generating_lore"];
 const maxOutputBytes = 16_000_000;
 const jobTimeoutMs = 180_000;
 
@@ -33,11 +31,9 @@ export function createAnalysisJob(repo: ParsedRepo) {
     result: null,
     error: null,
     createdAt: Date.now(),
-    timers: [],
   };
 
   jobs.set(id, job);
-  scheduleStatusProgression(job);
   runDockerAnalyzer(job, repo).catch((error: unknown) => {
     failJob(job, error instanceof Error ? error.message : String(error));
   });
@@ -49,17 +45,6 @@ export function createAnalysisJob(repo: ParsedRepo) {
 export function getAnalysisJob(id: string) {
   const job = jobs.get(id);
   return job ? serializeJob(job) : null;
-}
-
-function scheduleStatusProgression(job: InternalJob) {
-  jobFlow.forEach((status, index) => {
-    const timer = setTimeout(() => {
-      if (job.status !== "done" && job.status !== "failed") {
-        job.status = status;
-      }
-    }, index * 1_100);
-    job.timers.push(timer);
-  });
 }
 
 function runDockerAnalyzer(job: InternalJob, repo: ParsedRepo) {
@@ -99,7 +84,9 @@ function runDockerAnalyzer(job: InternalJob, repo: ParsedRepo) {
     });
 
     child.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString("utf8");
+      const text = chunk.toString("utf8");
+      stderr += text;
+      applyStatusEvents(job, text);
     });
 
     child.on("error", (error) => {
@@ -117,7 +104,6 @@ function runDockerAnalyzer(job: InternalJob, repo: ParsedRepo) {
       try {
         job.result = extractResult(stdout);
         job.status = "done";
-        clearJobTimers(job);
         resolve();
       } catch (error) {
         reject(error);
@@ -138,15 +124,7 @@ function extractResult(stdout: string): RepoAnalysisResult {
 
 function failJob(job: InternalJob, message: string) {
   job.status = "failed";
-  job.error = message;
-  clearJobTimers(job);
-}
-
-function clearJobTimers(job: InternalJob) {
-  for (const timer of job.timers) {
-    clearTimeout(timer);
-  }
-  job.timers = [];
+  job.error = classifyAnalyzerError(message);
 }
 
 function serializeJob(job: InternalJob): JobResponse {
@@ -160,7 +138,12 @@ function serializeJob(job: InternalJob): JobResponse {
 }
 
 function summarizeDockerError(stderr: string, code: number | null) {
-  const cleaned = stderr.trim().split("\n").slice(-8).join("\n");
+  const cleaned = stderr
+    .trim()
+    .split("\n")
+    .filter((line) => !line.startsWith("REPOMON_STATUS "))
+    .slice(-8)
+    .join("\n");
   return cleaned || `Analyzer container exited with code ${code ?? "unknown"}.`;
 }
 
@@ -168,8 +151,44 @@ function pruneOldJobs() {
   const cutoff = Date.now() - 30 * 60 * 1_000;
   for (const [id, job] of jobs.entries()) {
     if (job.createdAt < cutoff) {
-      clearJobTimers(job);
       jobs.delete(id);
     }
   }
+}
+
+function applyStatusEvents(job: InternalJob, chunk: string) {
+  for (const line of chunk.split("\n")) {
+    if (!line.startsWith("REPOMON_STATUS ")) {
+      continue;
+    }
+
+    const match = line.match(/"status":"(queued|cloning|scanning|scoring|generating_lore)"/);
+    if (match?.[1]) {
+      job.status = match[1] as JobState;
+    }
+  }
+}
+
+function classifyAnalyzerError(message: string) {
+  if (/repository not found|not found|could not read from remote repository/i.test(message)) {
+    return "Repo not found or not public. Check owner/name and visibility.";
+  }
+
+  if (/timed out|timeout/i.test(message)) {
+    return "Analyzer timed out. Repo may be too large for this cage.";
+  }
+
+  if (/Cannot connect to the Docker daemon|docker: command not found|spawn docker ENOENT/i.test(message)) {
+    return "Docker is unavailable. Start Docker, then retry capture.";
+  }
+
+  if (/OPENAI|model|api key/i.test(message)) {
+    return "LLM lore failed. Static scan survived; retry or check model config.";
+  }
+
+  return message
+    .split("\n")
+    .filter((line) => !line.startsWith("REPOMON_STATUS "))
+    .slice(-4)
+    .join("\n");
 }

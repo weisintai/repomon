@@ -1,12 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { parseGitHubRepo } from "@/lib/repomon";
-import type { JobResponse, JobState, RepoAnalysisResult } from "@/lib/repomon";
+import type { JobResponse, JobState, RepoAnalysisResult, SpecialPower } from "@/lib/repomon";
 
 type UiJobState = JobState | "idle";
 
-type Tab = "stats" | "evidence" | "lore";
+type Tab = "stats" | "evidence" | "powers" | "lore";
 
 const jobFlow: Exclude<JobState, "done" | "failed">[] = [
   "queued",
@@ -175,9 +176,14 @@ export default function Home() {
       <div className="mx-auto grid w-full max-w-7xl gap-5 lg:grid-cols-[minmax(320px,0.78fr)_minmax(0,1.22fr)]">
         <section className="terminal-panel min-h-[calc(100vh-2.5rem)] p-4 sm:p-5">
           <div className="border-b border-dashed border-[var(--line)] pb-5">
-            <h1 className="max-w-[10ch] text-5xl font-black leading-[0.9] tracking-normal sm:text-7xl">
-              RepoMon
-            </h1>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <h1 className="max-w-[10ch] text-5xl font-black leading-[0.9] tracking-normal sm:text-7xl">
+                RepoMon
+              </h1>
+              <Link className="sample-chip" href="/battle">
+                [BATTLE CAGE]
+              </Link>
+            </div>
           </div>
 
           <form className="mt-7" onSubmit={runScan}>
@@ -254,6 +260,9 @@ export default function Home() {
                 <Meta label="LOC" value={result ? result.metrics.totalLines.toLocaleString() : "--"} />
                 <Meta label="primary" value={result?.metadata.primaryLanguage ?? "--"} />
                 <Meta label="class" value={result?.metadata.rarity ?? "--"} />
+                <Meta label="battle hp" value={result ? result.battle.hp.toString() : "--"} />
+                <Meta label="battle mp" value={result ? result.battle.mp.toString() : "--"} />
+                <Meta label="power cost" value={result ? `${result.battle.powerMove.cost} MP` : "--"} />
               </div>
             </div>
 
@@ -275,7 +284,7 @@ export default function Home() {
               {result ? (
                 <>
                   <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="RepoMon card sections">
-                    {(["stats", "evidence", "lore"] as const).map((tab) => (
+                    {(["stats", "evidence", "powers", "lore"] as const).map((tab) => (
                       <button
                         key={tab}
                         className={`tab-button ${activeTab === tab ? "selected" : ""}`}
@@ -292,6 +301,7 @@ export default function Home() {
                   <div className="mt-5 min-h-[438px] border-t border-dashed border-[var(--line)] pt-5">
                     {activeTab === "stats" ? <StatsPanel stats={stats} /> : null}
                     {activeTab === "evidence" ? <EvidencePanel result={result} /> : null}
+                    {activeTab === "powers" ? <PowersPanel result={result} /> : null}
                     {activeTab === "lore" ? <LorePanel result={result} /> : null}
                   </div>
                 </>
@@ -411,6 +421,35 @@ function LorePanel({ result }: { result: RepoAnalysisResult }) {
   );
 }
 
+function PowersPanel({ result }: { result: RepoAnalysisResult | null }) {
+  if (!result) {
+    return <EmptyPanel text="Special powers will materialize after a specimen is captured." />;
+  }
+
+  const powers = result.powers ?? [];
+  if (powers.length === 0) {
+    return <EmptyPanel text="This specimen was captured before the power registry existed. Run a fresh scan to mint special powers." />;
+  }
+
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      {powers.map((power) => (
+        <PowerCard key={`${power.kind}:${power.name}`} power={power} />
+      ))}
+    </div>
+  );
+}
+
+function PowerCard({ power }: { power: SpecialPower }) {
+  return (
+    <article className="power-card">
+      <div className="terminal-label">{powerKindLabel[power.kind]}</div>
+      <h3 className="mt-2 text-2xl font-black leading-none">{power.name}</h3>
+      <p className="mt-3 text-[0.95rem] leading-6 text-[var(--foreground)]">{power.effect}</p>
+    </article>
+  );
+}
+
 function EmptyPanel({ text }: { text: string }) {
   return (
     <div className="lore-box">
@@ -439,3 +478,10 @@ function getRepomonNumber(input: string) {
 
   return String((hash % 999) + 1).padStart(3, "0");
 }
+
+const powerKindLabel: Record<SpecialPower["kind"], string> = {
+  passive: "Passive Ability",
+  signature: "Signature Move",
+  field: "Field Power",
+  burst: "Burst Move",
+};

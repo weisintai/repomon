@@ -28,7 +28,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -133,6 +134,14 @@ input {
   opacity: 0.52;
 }
 
+.nav-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
 .terminal-rule {
   display: flex;
   align-items: center;
@@ -216,10 +225,31 @@ input {
 .meta-box,
 .stat-row,
 .lore-box,
-.capture-box {
+.capture-box,
+.power-card {
   border: 1px dashed var(--line);
   background: rgba(238, 246, 215, 0.05);
   padding: 12px;
+}
+
+.power-card {
+  position: relative;
+  overflow: hidden;
+  min-height: 178px;
+  background:
+    linear-gradient(145deg, rgba(183, 242, 109, 0.08), transparent 55%),
+    rgba(238, 246, 215, 0.05);
+}
+
+.power-card::after {
+  content: "";
+  position: absolute;
+  inset: auto -32px -32px auto;
+  width: 112px;
+  height: 112px;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--accent) 16%, transparent);
+  filter: blur(4px);
 }
 
 .meta-box span {
@@ -293,9 +323,116 @@ input {
   color: var(--foreground);
 }
 
+.battle-select {
+  min-height: 48px;
+  width: 100%;
+  border: 2px solid var(--panel-strong);
+  background: #070907;
+  color: var(--foreground);
+  padding: 0 12px;
+}
+
+.battle-card {
+  border: 1px dashed var(--line);
+  background:
+    linear-gradient(180deg, rgba(183, 242, 109, 0.06), transparent 28%),
+    rgba(238, 246, 215, 0.04);
+  padding: 14px;
+}
+
+.battle-card-layout {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+}
+
+.battle-sprite-wrap {
+  min-width: 0;
+}
+
+.battle-sprite {
+  min-height: 180px;
+  max-width: 100%;
+  overflow: auto;
+  border: 1px dashed var(--line);
+  background: #050604;
+  color: var(--accent);
+  padding: 12px;
+  font-size: 0.7rem;
+  line-height: 1.18;
+}
+
+.battle-card-details {
+  min-width: 0;
+}
+
+.battle-stat-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.arena-scoreboard {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+}
+
+.arena-versus {
+  text-align: center;
+  color: var(--accent);
+  font-size: 1.6rem;
+  font-weight: 900;
+}
+
+.battle-meter-card,
+.battle-log,
+.battle-round {
+  border: 1px dashed var(--line);
+  background: rgba(238, 246, 215, 0.05);
+  padding: 12px;
+}
+
+.battle-meter-track {
+  height: 12px;
+  overflow: hidden;
+  border: 1px solid var(--panel-strong);
+  background: #050604;
+}
+
+.battle-meter-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--danger), #ffb36a);
+}
+
+.battle-meter-fill.mana {
+  background: linear-gradient(90deg, #5db7ff, #9ef3ff);
+}
+
+.battle-log-line {
+  display: grid;
+  gap: 4px;
+  border-bottom: 1px dashed color-mix(in oklch, var(--line) 50%, transparent);
+  padding-bottom: 10px;
+}
+
 @media (min-width: 1536px) {
   .result-layout {
     grid-template-columns: minmax(320px, 0.92fr) minmax(0, 1.08fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .battle-card-layout {
+    grid-template-columns: minmax(220px, 0.58fr) minmax(0, 1fr);
+  }
+
+  .battle-stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .arena-scoreboard {
+    grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr);
   }
 }
 
@@ -307,5 +444,9 @@ input {
   .sprite {
     min-height: 290px;
     padding: 12px;
+  }
+
+  .battle-sprite {
+    min-height: 150px;
   }
 }
